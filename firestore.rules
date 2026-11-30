@@ -1,0 +1,720 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Primitive Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAuth() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string;
+    }
+
+    function isOwnerAdmin() {
+      return isVerifiedAuth() && request.auth.token.email.lower() == 'admin@example.com';
+    }
+
+    function isAuthorizedTeacher() {
+      return isOwnerAdmin() || (
+        isVerifiedAuth() &&
+        exists(/databases/$(database)/documents/authorizedTeachers/$(request.auth.token.email.lower()))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string && emailKey.size() >= 3 && emailKey.size() <= 200 && emailKey.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    // Kept deliberately tiny: it runs up to ~30x in one siteSettings write, and
+    // Firestore DENIES any request whose rules evaluate more than 1000 expressions.
+    // Checks: exactly two keys, 'ta' and 'en', both strings (a missing key errors
+    // out, which also denies). maxLen is no longer enforced per field to stay under
+    // the limit; the client trims lengths and Firestore's 1 MiB doc cap still applies.
+    function isLocalizedText(val, maxLen) {
+      return val.size() == 2 && val.ta is string && val.en is string;
+    }
+
+    function isValidMediaMeta(meta) {
+      return meta is map &&
+        meta.keys().hasAll(['provider', 'publicId', 'assetId', 'secureUrl']) &&
+        meta.keys().hasOnly([
+          'provider', 'publicId', 'assetId', 'secureUrl',
+          'width', 'height', 'format', 'bytes', 'folder', 'originalFilename'
+        ]) &&
+        meta.provider in ['cloudinary', 'firebase', 'legacy'] &&
+        meta.publicId is string && meta.publicId.size() <= 300 &&
+        meta.assetId is string && meta.assetId.size() <= 200 &&
+        meta.secureUrl is string && meta.secureUrl.size() >= 1 && meta.secureUrl.size() <= 2000 &&
+        (!('width' in meta) || (meta.width is number && meta.width >= 0 && meta.width <= 20000)) &&
+        (!('height' in meta) || (meta.height is number && meta.height >= 0 && meta.height <= 20000)) &&
+        (!('format' in meta) || (meta.format is string && meta.format.size() <= 40)) &&
+        (!('bytes' in meta) || (meta.bytes is number && meta.bytes >= 0 && meta.bytes <= 104857600)) &&
+        (!('folder' in meta) || (meta.folder is string && meta.folder.size() <= 300)) &&
+        (!('originalFilename' in meta) || (meta.originalFilename is string && meta.originalFilename.size() <= 300));
+    }
+
+    function isValidStatItem(item) {
+      return item is map &&
+        item.size() == 2 &&
+        'value' in item && 'label' in item &&
+        isLocalizedText(item.value, 120) &&
+        isLocalizedText(item.label, 120);
+    }
+
+    function isValidAnthemSection(item) {
+      return item is map &&
+        item.size() == 2 &&
+        'title' in item && 'lines' in item &&
+        isLocalizedText(item.title, 200) &&
+        item.lines is list &&
+        item.lines.size() <= 30 &&
+        (item.lines.size() == 0 || isLocalizedText(item.lines[0], 500));
+    }
+
+    function isValidNavLabels(val) {
+      return val is map &&
+        val.keys().hasOnly(['/', '/about', '/administration', '/students', '/extra-curricular', '/gallery', '/notices', '/contact']) &&
+        (!('/' in val) || isLocalizedText(val['/'], 120)) &&
+        (!('/about' in val) || isLocalizedText(val['/about'], 120)) &&
+        (!('/administration' in val) || isLocalizedText(val['/administration'], 120)) &&
+        (!('/students' in val) || isLocalizedText(val['/students'], 120)) &&
+        (!('/extra-curricular' in val) || isLocalizedText(val['/extra-curricular'], 120)) &&
+        (!('/gallery' in val) || isLocalizedText(val['/gallery'], 120)) &&
+        (!('/notices' in val) || isLocalizedText(val['/notices'], 120)) &&
+        (!('/contact' in val) || isLocalizedText(val['/contact'], 120));
+    }
+
+    function isValidImpactCard(item) {
+      return item is map &&
+        item.size() == 6 &&
+        'id' in item && 'value' in item && 'suffix' in item &&
+        'autoSource' in item && 'label' in item && 'detail' in item &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 40 &&
+        item.value is number && item.value >= 0 && item.value <= 1000000 &&
+        item.suffix is string && item.suffix.size() <= 20 &&
+        item.autoSource in ['none', 'teachers', 'legacy', 'quality'] &&
+        isLocalizedText(item.label, 160) &&
+        isLocalizedText(item.detail, 300);
+    }
+
+    function isValidExamPassRate(item) {
+      return item is map &&
+        item.size() == 3 &&
+        'year' in item && 'passRate' in item && 'highlight' in item &&
+        item.year is string && item.year.size() >= 1 && item.year.size() <= 40 &&
+        item.passRate is number && item.passRate >= 0 && item.passRate <= 100 &&
+        isLocalizedText(item.highlight, 300);
+    }
+
+    function isValidQualityIndicatorYear(item) {
+      return item is map &&
+        item.size() == 3 &&
+        'year' in item && 'overallScore' in item && 'band' in item &&
+        item.year is string && item.year.size() >= 1 && item.year.size() <= 40 &&
+        item.overallScore is number && item.overallScore >= 0 && item.overallScore <= 100 &&
+        isLocalizedText(item.band, 200);
+    }
+
+    // 2. Entity Validation Blueprints
+    function isValidSiteSettingsMain(data) {
+      return data.keys().hasAll([
+          'nameTa', 'nameEn', 'establishedYear', 'establishedSubtitle',
+          'founder', 'motto', 'mottoPlain', 'portalBadge', 'logoSrc',
+          'heroImage', 'heroImageAlt', 'heroDescription',
+          'heroPrimaryCtaLabel', 'heroSecondaryCtaLabel', 'stats',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nameTa', 'nameEn', 'establishedYear', 'establishedSubtitle',
+          'founder', 'motto', 'mottoPlain', 'portalBadge', 'logoSrc', 'logoMedia',
+          'heroImage', 'heroImageMedia', 'heroImageAlt', 'heroDescription',
+          'heroPrimaryCtaLabel', 'heroSecondaryCtaLabel', 'stats',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.nameTa is string && data.nameTa.size() <= 300 &&
+        data.nameEn is string && data.nameEn.size() <= 300 &&
+        data.establishedYear is string && data.establishedYear.size() <= 40 &&
+        isLocalizedText(data.establishedSubtitle, 300) &&
+        isLocalizedText(data.founder, 300) &&
+        isLocalizedText(data.motto, 300) &&
+        isLocalizedText(data.mottoPlain, 300) &&
+        isLocalizedText(data.portalBadge, 200) &&
+        data.logoSrc is string && data.logoSrc.size() >= 1 && data.logoSrc.size() <= 250000 &&
+        (!('logoMedia' in data) || isValidMediaMeta(data.logoMedia)) &&
+        data.heroImage is string && data.heroImage.size() >= 1 && data.heroImage.size() <= 600000 &&
+        (!('heroImageMedia' in data) || isValidMediaMeta(data.heroImageMedia)) &&
+        isLocalizedText(data.heroImageAlt, 300) &&
+        isLocalizedText(data.heroDescription, 2000) &&
+        isLocalizedText(data.heroPrimaryCtaLabel, 200) &&
+        isLocalizedText(data.heroSecondaryCtaLabel, 200) &&
+        data.stats is list && data.stats.size() <= 8 &&
+        (data.stats.size() == 0 || isValidStatItem(data.stats[0])) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettingsContact(data) {
+      return data.keys().hasAll([
+          'phone', 'email', 'locationShort', 'locationFull', 'officeHours',
+          'mapsQuery', 'contactIntro', 'footerTagline', 'copyright',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'phone', 'email', 'facebookUrl', 'locationShort', 'locationFull', 'officeHours',
+          'mapsQuery', 'contactIntro', 'footerTagline', 'copyright',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.phone is string && data.phone.size() <= 80 &&
+        data.email is string && data.email.size() <= 160 &&
+        (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 500)) &&
+        isLocalizedText(data.locationShort, 300) &&
+        isLocalizedText(data.locationFull, 500) &&
+        isLocalizedText(data.officeHours, 300) &&
+        data.mapsQuery is string && data.mapsQuery.size() <= 300 &&
+        isLocalizedText(data.contactIntro, 2000) &&
+        isLocalizedText(data.footerTagline, 600) &&
+        isLocalizedText(data.copyright, 400) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettingsPrincipal(data) {
+      return data.keys().hasAll([
+          'principalMessageHeading', 'principalMessageQuote', 'principalMessageCite',
+          'principalPortrait', 'staffGroupPhoto', 'staffGroupCaption',
+          'principalName', 'principalRole', 'principalQualifications',
+          'principalParagraphs', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'principalMessageHeading', 'principalMessageQuote', 'principalMessageCite',
+          'principalPortrait', 'principalPortraitMedia', 'staffGroupPhoto',
+          'staffGroupPhotoMedia', 'staffGroupCaption',
+          'principalName', 'principalRole', 'principalQualifications',
+          'principalParagraphs', 'updatedBy', 'updatedAt'
+        ]) &&
+        isLocalizedText(data.principalMessageHeading, 300) &&
+        isLocalizedText(data.principalMessageQuote, 2000) &&
+        isLocalizedText(data.principalMessageCite, 300) &&
+        data.principalPortrait is string && data.principalPortrait.size() >= 1 && data.principalPortrait.size() <= 600000 &&
+        (!('principalPortraitMedia' in data) || isValidMediaMeta(data.principalPortraitMedia)) &&
+        data.staffGroupPhoto is string && data.staffGroupPhoto.size() >= 1 && data.staffGroupPhoto.size() <= 600000 &&
+        (!('staffGroupPhotoMedia' in data) || isValidMediaMeta(data.staffGroupPhotoMedia)) &&
+        isLocalizedText(data.staffGroupCaption, 400) &&
+        isLocalizedText(data.principalName, 200) &&
+        isLocalizedText(data.principalRole, 200) &&
+        data.principalQualifications is string && data.principalQualifications.size() <= 300 &&
+        data.principalParagraphs is list && data.principalParagraphs.size() <= 10 &&
+        (data.principalParagraphs.size() == 0 || isLocalizedText(data.principalParagraphs[0], 4000)) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettingsEditorial(data) {
+      return data.keys().hasAll([
+          'missionTitle', 'missionStatement', 'visionTitle', 'visionStatement',
+          'welcomeHeading', 'welcomeBody', 'recentNoticesEyebrow', 'recentNoticesTitle',
+          'historyIntro', 'collegeAnthem', 'studentCodeTitle', 'studentCodeNote',
+          'sportsCoachInfo', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'missionTitle', 'missionStatement', 'visionTitle', 'visionStatement',
+          'welcomeHeading', 'welcomeBody', 'recentNoticesEyebrow', 'recentNoticesTitle',
+          'historyIntro', 'collegeAnthem', 'studentCodeTitle', 'studentCodeNote',
+          'sportsCoachInfo', 'updatedBy', 'updatedAt'
+        ]) &&
+        isLocalizedText(data.missionTitle, 200) &&
+        isLocalizedText(data.missionStatement, 4000) &&
+        isLocalizedText(data.visionTitle, 200) &&
+        isLocalizedText(data.visionStatement, 2000) &&
+        isLocalizedText(data.welcomeHeading, 300) &&
+        isLocalizedText(data.welcomeBody, 4000) &&
+        isLocalizedText(data.recentNoticesEyebrow, 200) &&
+        isLocalizedText(data.recentNoticesTitle, 300) &&
+        data.historyIntro is list && data.historyIntro.size() <= 8 &&
+        (data.historyIntro.size() == 0 || isLocalizedText(data.historyIntro[0], 4000)) &&
+        data.collegeAnthem is list && data.collegeAnthem.size() <= 10 &&
+        (data.collegeAnthem.size() == 0 || isValidAnthemSection(data.collegeAnthem[0])) &&
+        isLocalizedText(data.studentCodeTitle, 300) &&
+        isLocalizedText(data.studentCodeNote, 3000) &&
+        isLocalizedText(data.sportsCoachInfo, 500) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettingsNavigation(data) {
+      return data.keys().hasAll(['navLabels', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['navLabels', 'updatedBy', 'updatedAt']) &&
+        isValidNavLabels(data.navLabels) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettingsStatistics(data) {
+      return data.keys().hasAll([
+          'impactEyebrow', 'impactTitle', 'impactCards',
+          'bentoEyebrow', 'bentoTitle', 'bentoSubtitle',
+          'alCardTitle', 'olCardTitle', 'olCardNote', 'qualityCardTitle',
+          'alPassRates', 'olPassRates', 'qualityIndicators',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'impactEyebrow', 'impactTitle', 'impactCards',
+          'bentoEyebrow', 'bentoTitle', 'bentoSubtitle',
+          'alCardTitle', 'olCardTitle', 'olCardNote', 'qualityCardTitle',
+          'alPassRates', 'olPassRates', 'qualityIndicators',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        isLocalizedText(data.impactEyebrow, 200) &&
+        isLocalizedText(data.impactTitle, 300) &&
+        data.impactCards is list && data.impactCards.size() <= 6 &&
+        (data.impactCards.size() == 0 || isValidImpactCard(data.impactCards[0])) &&
+        isLocalizedText(data.bentoEyebrow, 200) &&
+        isLocalizedText(data.bentoTitle, 300) &&
+        isLocalizedText(data.bentoSubtitle, 600) &&
+        isLocalizedText(data.alCardTitle, 250) &&
+        isLocalizedText(data.olCardTitle, 250) &&
+        isLocalizedText(data.olCardNote, 600) &&
+        isLocalizedText(data.qualityCardTitle, 250) &&
+        data.alPassRates is list && data.alPassRates.size() <= 10 &&
+        (data.alPassRates.size() == 0 || isValidExamPassRate(data.alPassRates[0])) &&
+        data.olPassRates is list && data.olPassRates.size() <= 10 &&
+        (data.olPassRates.size() == 0 || isValidExamPassRate(data.olPassRates[0])) &&
+        data.qualityIndicators is list && data.qualityIndicators.size() <= 8 &&
+        (data.qualityIndicators.size() == 0 || isValidQualityIndicatorYear(data.qualityIndicators[0])) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettingsSections(data) {
+      return data.keys().hasAll([
+          'topBarStaffLabel', 'searchPlaceholder', 'welcomeEyebrow', 'welcomeCtaLabel',
+          'mottoLabel', 'viewAllNoticesLabel', 'footerContactHeading',
+          'aboutHistoryHeading', 'aboutMilestonesHeading', 'aboutAtAGlanceHeading',
+          'aboutVisionEyebrow', 'aboutMissionEyebrow', 'aboutMottoEyebrow',
+          'aboutAnthemEyebrow', 'aboutAnthemHeading', 'principalDeskEyebrow',
+          'deputiesHeading', 'pastPrincipalsHeading', 'teachingStaffHeading',
+          'nonAcademicHeading', 'clubsHeading', 'parliamentEyebrow',
+          'parliamentHeading', 'parliamentBoardLabel', 'sportsHeading',
+          'contactSectionHeading', 'studentConductRules', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'topBarStaffLabel', 'searchPlaceholder', 'welcomeEyebrow', 'welcomeCtaLabel',
+          'mottoLabel', 'viewAllNoticesLabel', 'footerContactHeading',
+          'aboutHistoryHeading', 'aboutMilestonesHeading', 'aboutAtAGlanceHeading',
+          'aboutVisionEyebrow', 'aboutMissionEyebrow', 'aboutMottoEyebrow',
+          'aboutAnthemEyebrow', 'aboutAnthemHeading', 'principalDeskEyebrow',
+          'deputiesHeading', 'pastPrincipalsHeading', 'teachingStaffHeading',
+          'nonAcademicHeading', 'clubsHeading', 'parliamentEyebrow',
+          'parliamentHeading', 'parliamentBoardLabel', 'sportsHeading',
+          'contactSectionHeading', 'studentConductRules', 'updatedBy', 'updatedAt'
+        ]) &&
+        isLocalizedText(data.topBarStaffLabel, 120) &&
+        isLocalizedText(data.searchPlaceholder, 160) &&
+        isLocalizedText(data.welcomeEyebrow, 160) &&
+        isLocalizedText(data.welcomeCtaLabel, 160) &&
+        isLocalizedText(data.mottoLabel, 160) &&
+        isLocalizedText(data.viewAllNoticesLabel, 160) &&
+        isLocalizedText(data.footerContactHeading, 160) &&
+        isLocalizedText(data.aboutHistoryHeading, 200) &&
+        isLocalizedText(data.aboutMilestonesHeading, 200) &&
+        isLocalizedText(data.aboutAtAGlanceHeading, 200) &&
+        isLocalizedText(data.aboutVisionEyebrow, 160) &&
+        isLocalizedText(data.aboutMissionEyebrow, 160) &&
+        isLocalizedText(data.aboutMottoEyebrow, 160) &&
+        isLocalizedText(data.aboutAnthemEyebrow, 160) &&
+        isLocalizedText(data.aboutAnthemHeading, 200) &&
+        isLocalizedText(data.principalDeskEyebrow, 200) &&
+        isLocalizedText(data.deputiesHeading, 250) &&
+        isLocalizedText(data.pastPrincipalsHeading, 250) &&
+        isLocalizedText(data.teachingStaffHeading, 200) &&
+        isLocalizedText(data.nonAcademicHeading, 200) &&
+        isLocalizedText(data.clubsHeading, 200) &&
+        isLocalizedText(data.parliamentEyebrow, 200) &&
+        isLocalizedText(data.parliamentHeading, 200) &&
+        isLocalizedText(data.parliamentBoardLabel, 200) &&
+        isLocalizedText(data.sportsHeading, 200) &&
+        isLocalizedText(data.contactSectionHeading, 200) &&
+        data.studentConductRules is list && data.studentConductRules.size() <= 15 &&
+        (data.studentConductRules.size() == 0 || isLocalizedText(data.studentConductRules[0], 1000)) &&
+        data.updatedBy is string && data.updatedBy.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPageBanner(data) {
+      return data.keys().hasAll(['title', 'description', 'imageSrc', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'description', 'imageSrc', 'media', 'order', 'updatedAt']) &&
+        isLocalizedText(data.title, 300) &&
+        isLocalizedText(data.description, 1500) &&
+        data.imageSrc is string && data.imageSrc.size() >= 1 && data.imageSrc.size() <= 600000 &&
+        (!('media' in data) || isValidMediaMeta(data.media)) &&
+        data.order is number &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSlide(data) {
+      return data.keys().hasAll(['src', 'alt', 'caption', 'tag', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['src', 'alt', 'caption', 'tag', 'media', 'order', 'updatedAt']) &&
+        data.src is string && data.src.size() >= 1 && data.src.size() <= 600000 &&
+        isLocalizedText(data.alt, 300) &&
+        isLocalizedText(data.caption, 400) &&
+        isLocalizedText(data.tag, 200) &&
+        (!('media' in data) || isValidMediaMeta(data.media)) &&
+        data.order is number &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidNotice(data) {
+      return data.keys().hasAll(['slug', 'title', 'dateLabel', 'excerpt', 'paragraphs', 'isQuote', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['slug', 'title', 'dateLabel', 'excerpt', 'paragraphs', 'isQuote', 'order', 'updatedAt']) &&
+        isValidId(data.slug) &&
+        isLocalizedText(data.title, 300) &&
+        isLocalizedText(data.dateLabel, 120) &&
+        isLocalizedText(data.excerpt, 1500) &&
+        data.paragraphs is list && data.paragraphs.size() >= 1 && data.paragraphs.size() <= 20 &&
+        isLocalizedText(data.paragraphs[0], 5000) &&
+        data.isQuote is bool &&
+        data.order is number &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAlbum(data) {
+      return data.keys().hasAll(['slug', 'title', 'dateLabel', 'coverSrc', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['slug', 'title', 'dateLabel', 'coverSrc', 'coverMedia', 'order', 'updatedAt']) &&
+        isValidId(data.slug) &&
+        isLocalizedText(data.title, 300) &&
+        isLocalizedText(data.dateLabel, 120) &&
+        data.coverSrc is string && data.coverSrc.size() >= 1 && data.coverSrc.size() <= 600000 &&
+        (!('coverMedia' in data) || isValidMediaMeta(data.coverMedia)) &&
+        data.order is number &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAlbumPhoto(data) {
+      return data.keys().hasAll(['albumId', 'src', 'alt', 'caption', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['albumId', 'src', 'alt', 'caption', 'media', 'order', 'updatedAt']) &&
+        isValidId(data.albumId) &&
+        data.src is string && data.src.size() >= 1 && data.src.size() <= 600000 &&
+        isLocalizedText(data.alt, 300) &&
+        isLocalizedText(data.caption, 400) &&
+        (!('media' in data) || isValidMediaMeta(data.media)) &&
+        data.order is number &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll(['category', 'name', 'role', 'qualifications', 'order']) &&
+        data.keys().hasOnly(['category', 'name', 'role', 'qualifications', 'order']) &&
+        (data.category == 'teaching' || data.category == 'non-academic') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        isLocalizedText(data.role, 200) &&
+        data.qualifications is string && data.qualifications.size() <= 300 &&
+        data.order is number;
+    }
+
+    function isValidDeputyPrincipal(data) {
+      return data.keys().hasAll(['name', 'role', 'order']) &&
+        data.keys().hasOnly(['name', 'role', 'order']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        isLocalizedText(data.role, 200) &&
+        data.order is number;
+    }
+
+    function isValidPastPrincipal(data) {
+      return data.keys().hasAll(['period', 'name', 'order']) &&
+        data.keys().hasOnly(['period', 'name', 'order']) &&
+        isLocalizedText(data.period, 120) &&
+        isLocalizedText(data.name, 300) &&
+        data.order is number;
+    }
+
+    function isValidHistoryMilestone(data) {
+      return data.keys().hasAll(['year', 'description', 'order']) &&
+        data.keys().hasOnly(['year', 'description', 'order']) &&
+        data.year is string && data.year.size() >= 1 && data.year.size() <= 40 &&
+        isLocalizedText(data.description, 2000) &&
+        data.order is number;
+    }
+
+    function isValidPrefect(data) {
+      return data.keys().hasAll(['role', 'name', 'grade', 'order']) &&
+        data.keys().hasOnly(['role', 'name', 'grade', 'order']) &&
+        isLocalizedText(data.role, 200) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40 &&
+        data.order is number;
+    }
+
+    function isValidClub(data) {
+      return data.keys().hasAll(['name', 'teacherInCharge', 'members', 'order']) &&
+        data.keys().hasOnly(['name', 'teacherInCharge', 'members', 'order', 'coverSrc', 'coverMedia']) &&
+        isLocalizedText(data.name, 250) &&
+        isLocalizedText(data.teacherInCharge, 1000) &&
+        (!('coverSrc' in data) || (data.coverSrc is string && data.coverSrc.size() <= 600000)) &&
+        (!('coverMedia' in data) || isValidMediaMeta(data.coverMedia)) &&
+        data.members is list && data.members.size() <= 30 &&
+        (data.members.size() == 0 || isLocalizedText(data.members[0], 400)) &&
+        data.order is number;
+    }
+
+    function isValidParliament(data) {
+      return data.keys().hasAll(['title', 'order']) &&
+        data.keys().hasOnly(['title', 'order']) &&
+        isLocalizedText(data.title, 400) &&
+        data.order is number;
+    }
+
+    function isValidSport(data) {
+      return data.keys().hasAll(['ageGroup', 'studentName', 'event', 'place', 'order']) &&
+        data.keys().hasOnly(['ageGroup', 'studentName', 'event', 'place', 'order']) &&
+        isLocalizedText(data.ageGroup, 120) &&
+        isLocalizedText(data.studentName, 200) &&
+        isLocalizedText(data.event, 200) &&
+        isLocalizedText(data.place, 120) &&
+        data.order is number;
+    }
+
+    function isValidAuthorizedTeacher(data, emailKey) {
+      return data.keys().hasAll(['email', 'name', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'addedBy', 'createdAt']) &&
+        data.email is string && data.email.size() <= 200 &&
+        data.email.lower() == emailKey &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.addedBy is string && data.addedBy.size() <= 200 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidMediaAssetDoc(data) {
+      return data.keys().hasAll([
+          'provider', 'publicId', 'assetId', 'secureUrl', 'caption', 'alt',
+          'contextPath', 'uploadedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'provider', 'publicId', 'assetId', 'secureUrl', 'width', 'height',
+          'format', 'bytes', 'folder', 'resourceType', 'originalFilename',
+          'caption', 'alt', 'contextPath', 'uploadedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.provider in ['cloudinary', 'firebase', 'legacy'] &&
+        data.publicId is string && data.publicId.size() >= 1 && data.publicId.size() <= 300 &&
+        data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 200 &&
+        data.secureUrl is string && data.secureUrl.size() >= 1 && data.secureUrl.size() <= 2000 &&
+        (!('width' in data) || (data.width is number && data.width >= 0 && data.width <= 20000)) &&
+        (!('height' in data) || (data.height is number && data.height >= 0 && data.height <= 20000)) &&
+        (!('format' in data) || (data.format is string && data.format.size() <= 40)) &&
+        (!('bytes' in data) || (data.bytes is number && data.bytes >= 0 && data.bytes <= 104857600)) &&
+        (!('folder' in data) || (data.folder is string && data.folder.size() <= 300)) &&
+        (!('resourceType' in data) || (data.resourceType is string && data.resourceType.size() <= 40)) &&
+        (!('originalFilename' in data) || (data.originalFilename is string && data.originalFilename.size() <= 300)) &&
+        isLocalizedText(data.caption, 500) &&
+        isLocalizedText(data.alt, 300) &&
+        data.contextPath is string && data.contextPath.size() >= 1 && data.contextPath.size() <= 200 &&
+        data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // 3. Collection Rules
+    // siteSettings: one block per document so each write only evaluates its own
+    // validator. The validators already use keys().hasOnly(...), so no extra
+    // diff() checks are needed (those pushed writes past the 1000-expression limit).
+    match /siteSettings/{docId} {
+      allow get, list: if true;
+      allow delete: if isValidId(docId) && isOwnerAdmin();
+    }
+    match /siteSettings/main {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsMain(incoming());
+    }
+    match /siteSettings/contact {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsContact(incoming());
+    }
+    match /siteSettings/principal {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsPrincipal(incoming());
+    }
+    match /siteSettings/editorial {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsEditorial(incoming());
+    }
+    match /siteSettings/navigation {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsNavigation(incoming());
+    }
+    match /siteSettings/statistics {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsStatistics(incoming());
+    }
+    match /siteSettings/sections {
+      allow create, update: if isAuthorizedTeacher() && isValidSiteSettingsSections(incoming());
+    }
+
+    match /pageBanners/{bannerId} {
+      allow get, list: if true;
+      allow create: if isValidId(bannerId) && isAuthorizedTeacher() && isValidPageBanner(incoming());
+      allow update: if isValidId(bannerId) && isAuthorizedTeacher() && isValidPageBanner(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['title', 'description', 'imageSrc', 'media', 'order', 'updatedAt']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['title', 'description', 'imageSrc', 'media', 'order', 'updatedAt']);
+      allow delete: if isValidId(bannerId) && isAuthorizedTeacher();
+    }
+
+    match /slides/{slideId} {
+      allow get, list: if true;
+      allow create: if isValidId(slideId) && isAuthorizedTeacher() && isValidSlide(incoming());
+      allow update: if isValidId(slideId) && isAuthorizedTeacher() && isValidSlide(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['src', 'alt', 'caption', 'tag', 'media', 'order', 'updatedAt']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['src', 'alt', 'caption', 'tag', 'media', 'order', 'updatedAt']);
+      allow delete: if isValidId(slideId) && isAuthorizedTeacher();
+    }
+
+    match /notices/{noticeId} {
+      allow get, list: if true;
+      allow create: if isValidId(noticeId) && isAuthorizedTeacher() && isValidNotice(incoming());
+      allow update: if isValidId(noticeId) && isAuthorizedTeacher() && isValidNotice(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['slug', 'title', 'dateLabel', 'excerpt', 'paragraphs', 'isQuote', 'order', 'updatedAt']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['slug', 'title', 'dateLabel', 'excerpt', 'paragraphs', 'isQuote', 'order', 'updatedAt']);
+      allow delete: if isValidId(noticeId) && isAuthorizedTeacher();
+    }
+
+    match /albums/{albumId} {
+      allow get, list: if true;
+      allow create: if isValidId(albumId) && isAuthorizedTeacher() && isValidAlbum(incoming());
+      allow update: if isValidId(albumId) && isAuthorizedTeacher() && isValidAlbum(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['slug', 'title', 'dateLabel', 'coverSrc', 'coverMedia', 'order', 'updatedAt']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['slug', 'title', 'dateLabel', 'coverSrc', 'coverMedia', 'order', 'updatedAt']);
+      allow delete: if isValidId(albumId) && isAuthorizedTeacher();
+    }
+
+    match /albumPhotos/{photoId} {
+      allow get, list: if true;
+      allow create: if isValidId(photoId) && isAuthorizedTeacher() && isValidAlbumPhoto(incoming()) &&
+        existsAfter(/databases/$(database)/documents/albums/$(incoming().albumId));
+      allow update: if isValidId(photoId) && isAuthorizedTeacher() && isValidAlbumPhoto(incoming()) &&
+        incoming().albumId == existing().albumId &&
+        incoming().diff(existing()).addedKeys().hasOnly(['src', 'alt', 'caption', 'media', 'order', 'updatedAt']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['src', 'alt', 'caption', 'media', 'order', 'updatedAt']);
+      allow delete: if isValidId(photoId) && isAuthorizedTeacher();
+    }
+
+    match /staff/{staffId} {
+      allow get, list: if true;
+      allow create: if isValidId(staffId) && isAuthorizedTeacher() && isValidStaff(incoming());
+      allow update: if isValidId(staffId) && isAuthorizedTeacher() && isValidStaff(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['category', 'name', 'role', 'qualifications', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['category', 'name', 'role', 'qualifications', 'order']);
+      allow delete: if isValidId(staffId) && isAuthorizedTeacher();
+    }
+
+    match /deputyPrincipals/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidDeputyPrincipal(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidDeputyPrincipal(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['name', 'role', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['name', 'role', 'order']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /pastPrincipals/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidPastPrincipal(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidPastPrincipal(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['period', 'name', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['period', 'name', 'order']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /historyMilestones/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidHistoryMilestone(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidHistoryMilestone(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['year', 'description', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['year', 'description', 'order']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /prefects/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidPrefect(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidPrefect(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['role', 'name', 'grade', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['role', 'name', 'grade', 'order']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /clubs/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidClub(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidClub(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['name', 'teacherInCharge', 'members', 'order', 'coverSrc', 'coverMedia']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['name', 'teacherInCharge', 'members', 'order', 'coverSrc', 'coverMedia']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /parliament/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidParliament(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidParliament(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['title', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['title', 'order']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /sports/{docId} {
+      allow get, list: if true;
+      allow create: if isValidId(docId) && isAuthorizedTeacher() && isValidSport(incoming());
+      allow update: if isValidId(docId) && isAuthorizedTeacher() && isValidSport(incoming()) &&
+        incoming().diff(existing()).addedKeys().hasOnly(['ageGroup', 'studentName', 'event', 'place', 'order']) &&
+        incoming().diff(existing()).changedKeys().hasOnly(['ageGroup', 'studentName', 'event', 'place', 'order']);
+      allow delete: if isValidId(docId) && isAuthorizedTeacher();
+    }
+
+    match /authorizedTeachers/{emailKey} {
+      allow get: if isValidEmailKey(emailKey) && isVerifiedAuth() && (emailKey == request.auth.token.email.lower() || isAuthorizedTeacher());
+      allow list: if isAuthorizedTeacher();
+      allow create: if isValidEmailKey(emailKey) && isAuthorizedTeacher() && isValidAuthorizedTeacher(incoming(), emailKey);
+      allow update: if isValidEmailKey(emailKey) && isAuthorizedTeacher() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().email == existing().email &&
+        incoming().addedBy == existing().addedBy &&
+        incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 200 &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name']);
+      allow delete: if isValidEmailKey(emailKey) && isAuthorizedTeacher() && emailKey != 'admin@example.com';
+    }
+
+    match /mediaAssets/{assetDocId} {
+      allow get, list: if isAuthorizedTeacher();
+      allow create: if isValidId(assetDocId) && isAuthorizedTeacher() &&
+        isValidMediaAssetDoc(incoming()) &&
+        incoming().uploadedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(assetDocId) && isAuthorizedTeacher() &&
+        isValidMediaAssetDoc(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().uploadedByUid == existing().uploadedByUid &&
+        incoming().diff(existing()).addedKeys().hasOnly([
+          'secureUrl', 'publicId', 'assetId', 'width', 'height', 'format', 'bytes',
+          'folder', 'resourceType', 'originalFilename', 'caption', 'alt', 'contextPath', 'updatedAt'
+        ]) &&
+        incoming().diff(existing()).changedKeys().hasOnly([
+          'secureUrl', 'publicId', 'assetId', 'width', 'height', 'format', 'bytes',
+          'folder', 'resourceType', 'originalFilename', 'caption', 'alt', 'contextPath', 'updatedAt'
+        ]);
+      allow delete: if isValidId(assetDocId) && isAuthorizedTeacher();
+    }
+  }
+}

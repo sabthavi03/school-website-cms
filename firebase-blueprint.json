@@ -1,0 +1,408 @@
+{
+  "entities": {
+    "LocalizedText": {
+      "title": "LocalizedText",
+      "description": "Bilingual Tamil and English text pair",
+      "type": "object",
+      "properties": {
+        "ta": { "type": "string", "maxLength": 10000 },
+        "en": { "type": "string", "maxLength": 10000 }
+      },
+      "required": ["ta", "en"]
+    },
+    "MediaAssetMeta": {
+      "title": "MediaAssetMeta",
+      "description": "Cloudinary or legacy storage image asset metadata stored alongside image URLs",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["cloudinary", "firebase", "legacy"] },
+        "publicId": { "type": "string", "maxLength": 300 },
+        "assetId": { "type": "string", "maxLength": 200 },
+        "secureUrl": { "type": "string", "maxLength": 2000 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "format": { "type": "string", "maxLength": 40 },
+        "bytes": { "type": "number" },
+        "folder": { "type": "string", "maxLength": 300 },
+        "originalFilename": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["provider", "publicId", "assetId", "secureUrl"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Centralized Cloudinary and legacy media catalog entry with captions and dimensions",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["cloudinary", "firebase", "legacy"] },
+        "publicId": { "type": "string", "maxLength": 300 },
+        "assetId": { "type": "string", "maxLength": 200 },
+        "secureUrl": { "type": "string", "maxLength": 2000 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "format": { "type": "string", "maxLength": 40 },
+        "bytes": { "type": "number" },
+        "folder": { "type": "string", "maxLength": 300 },
+        "resourceType": { "type": "string", "maxLength": 40 },
+        "originalFilename": { "type": "string", "maxLength": 300 },
+        "caption": { "$ref": "#/entities/LocalizedText" },
+        "alt": { "$ref": "#/entities/LocalizedText" },
+        "contextPath": { "type": "string", "maxLength": 200 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["provider", "publicId", "assetId", "secureUrl", "caption", "alt", "contextPath", "uploadedByUid", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "School-wide identity, hero, welcome, principal message, history intro, anthem, conduct note, contact details, and stats",
+      "type": "object",
+      "properties": {
+        "nameTa": { "type": "string", "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "establishedYear": { "type": "string", "maxLength": 40 },
+        "establishedSubtitle": { "$ref": "#/entities/LocalizedText" },
+        "founder": { "$ref": "#/entities/LocalizedText" },
+        "motto": { "$ref": "#/entities/LocalizedText" },
+        "mottoPlain": { "$ref": "#/entities/LocalizedText" },
+        "portalBadge": { "$ref": "#/entities/LocalizedText" },
+        "logoSrc": { "type": "string", "maxLength": 250000 },
+        "logoMedia": { "$ref": "#/entities/MediaAssetMeta" },
+        "heroImage": { "type": "string", "maxLength": 600000 },
+        "heroImageMedia": { "$ref": "#/entities/MediaAssetMeta" },
+        "heroImageAlt": { "$ref": "#/entities/LocalizedText" },
+        "heroDescription": { "$ref": "#/entities/LocalizedText" },
+        "heroPrimaryCtaLabel": { "$ref": "#/entities/LocalizedText" },
+        "heroSecondaryCtaLabel": { "$ref": "#/entities/LocalizedText" },
+        "missionTitle": { "$ref": "#/entities/LocalizedText" },
+        "missionStatement": { "$ref": "#/entities/LocalizedText" },
+        "visionTitle": { "$ref": "#/entities/LocalizedText" },
+        "visionStatement": { "$ref": "#/entities/LocalizedText" },
+        "welcomeHeading": { "$ref": "#/entities/LocalizedText" },
+        "welcomeBody": { "$ref": "#/entities/LocalizedText" },
+        "recentNoticesEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "recentNoticesTitle": { "$ref": "#/entities/LocalizedText" },
+        "principalMessageHeading": { "$ref": "#/entities/LocalizedText" },
+        "principalMessageQuote": { "$ref": "#/entities/LocalizedText" },
+        "principalMessageCite": { "$ref": "#/entities/LocalizedText" },
+        "principalPortrait": { "type": "string", "maxLength": 600000 },
+        "principalPortraitMedia": { "$ref": "#/entities/MediaAssetMeta" },
+        "staffGroupPhoto": { "type": "string", "maxLength": 600000 },
+        "staffGroupPhotoMedia": { "$ref": "#/entities/MediaAssetMeta" },
+        "staffGroupCaption": { "$ref": "#/entities/LocalizedText" },
+        "principalName": { "$ref": "#/entities/LocalizedText" },
+        "principalRole": { "$ref": "#/entities/LocalizedText" },
+        "principalQualifications": { "type": "string", "maxLength": 300 },
+        "principalParagraphs": { "type": "array", "description": "Up to 10 LocalizedText paragraphs" },
+        "phone": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 160 },
+        "facebookUrl": { "type": "string", "maxLength": 500 },
+        "locationShort": { "$ref": "#/entities/LocalizedText" },
+        "locationFull": { "$ref": "#/entities/LocalizedText" },
+        "officeHours": { "$ref": "#/entities/LocalizedText" },
+        "mapsQuery": { "type": "string", "maxLength": 300 },
+        "contactIntro": { "$ref": "#/entities/LocalizedText" },
+        "footerTagline": { "$ref": "#/entities/LocalizedText" },
+        "copyright": { "$ref": "#/entities/LocalizedText" },
+        "stats": { "type": "array", "description": "Up to 8 highlight stat entries" },
+        "historyIntro": { "type": "array", "description": "Up to 8 LocalizedText history intro paragraphs" },
+        "collegeAnthem": { "type": "array", "description": "Up to 10 AnthemSection items" },
+        "studentCodeTitle": { "$ref": "#/entities/LocalizedText" },
+        "studentCodeNote": { "$ref": "#/entities/LocalizedText" },
+        "sportsCoachInfo": { "$ref": "#/entities/LocalizedText" },
+        "navLabels": { "type": "object", "description": "Map of navigation route path to LocalizedText label" },
+        "impactEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "impactTitle": { "$ref": "#/entities/LocalizedText" },
+        "impactCards": { "type": "array", "description": "Up to 6 animated homepage impact counter cards" },
+        "bentoEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "bentoTitle": { "$ref": "#/entities/LocalizedText" },
+        "bentoSubtitle": { "$ref": "#/entities/LocalizedText" },
+        "alCardTitle": { "$ref": "#/entities/LocalizedText" },
+        "olCardTitle": { "$ref": "#/entities/LocalizedText" },
+        "olCardNote": { "$ref": "#/entities/LocalizedText" },
+        "qualityCardTitle": { "$ref": "#/entities/LocalizedText" },
+        "alPassRates": { "type": "array", "description": "Up to 10 G.C.E. A/L yearly pass rate entries" },
+        "olPassRates": { "type": "array", "description": "Up to 10 G.C.E. O/L A/L-entry qualification rate entries" },
+        "qualityIndicators": { "type": "array", "description": "Up to 8 yearly overall school quality indicator scores" },
+        "topBarStaffLabel": { "$ref": "#/entities/LocalizedText" },
+        "searchPlaceholder": { "$ref": "#/entities/LocalizedText" },
+        "welcomeEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "welcomeCtaLabel": { "$ref": "#/entities/LocalizedText" },
+        "mottoLabel": { "$ref": "#/entities/LocalizedText" },
+        "viewAllNoticesLabel": { "$ref": "#/entities/LocalizedText" },
+        "footerContactHeading": { "$ref": "#/entities/LocalizedText" },
+        "aboutHistoryHeading": { "$ref": "#/entities/LocalizedText" },
+        "aboutMilestonesHeading": { "$ref": "#/entities/LocalizedText" },
+        "aboutAtAGlanceHeading": { "$ref": "#/entities/LocalizedText" },
+        "aboutVisionEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "aboutMissionEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "aboutMottoEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "aboutAnthemEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "aboutAnthemHeading": { "$ref": "#/entities/LocalizedText" },
+        "principalDeskEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "deputiesHeading": { "$ref": "#/entities/LocalizedText" },
+        "pastPrincipalsHeading": { "$ref": "#/entities/LocalizedText" },
+        "teachingStaffHeading": { "$ref": "#/entities/LocalizedText" },
+        "nonAcademicHeading": { "$ref": "#/entities/LocalizedText" },
+        "clubsHeading": { "$ref": "#/entities/LocalizedText" },
+        "parliamentEyebrow": { "$ref": "#/entities/LocalizedText" },
+        "parliamentHeading": { "$ref": "#/entities/LocalizedText" },
+        "parliamentBoardLabel": { "$ref": "#/entities/LocalizedText" },
+        "sportsHeading": { "$ref": "#/entities/LocalizedText" },
+        "contactSectionHeading": { "$ref": "#/entities/LocalizedText" },
+        "studentConductRules": { "type": "array", "description": "Up to 15 bilingual Student Code of Conduct rules" },
+        "updatedBy": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameTa", "nameEn", "phone", "email"]
+    },
+    "PageBanner": {
+      "title": "PageBanner",
+      "description": "Subpage hero banner photo, title, and description",
+      "type": "object",
+      "properties": {
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "description": { "$ref": "#/entities/LocalizedText" },
+        "imageSrc": { "type": "string", "maxLength": 600000 },
+        "media": { "$ref": "#/entities/MediaAssetMeta" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "imageSrc", "order"]
+    },
+    "SlidePhoto": {
+      "title": "SlidePhoto",
+      "description": "Homepage slideshow photo entry",
+      "type": "object",
+      "properties": {
+        "src": { "type": "string", "maxLength": 600000 },
+        "alt": { "$ref": "#/entities/LocalizedText" },
+        "caption": { "$ref": "#/entities/LocalizedText" },
+        "tag": { "$ref": "#/entities/LocalizedText" },
+        "media": { "$ref": "#/entities/MediaAssetMeta" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["src", "alt", "order"]
+    },
+    "NoticeItem": {
+      "title": "NoticeItem",
+      "description": "School notice or circular",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "dateLabel": { "$ref": "#/entities/LocalizedText" },
+        "excerpt": { "$ref": "#/entities/LocalizedText" },
+        "paragraphs": { "type": "array", "description": "Up to 20 LocalizedText body paragraphs" },
+        "isQuote": { "type": "boolean" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "dateLabel", "excerpt", "paragraphs", "order"]
+    },
+    "GalleryAlbum": {
+      "title": "GalleryAlbum",
+      "description": "Event photo album metadata",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "dateLabel": { "$ref": "#/entities/LocalizedText" },
+        "coverSrc": { "type": "string", "maxLength": 600000 },
+        "coverMedia": { "$ref": "#/entities/MediaAssetMeta" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "dateLabel", "coverSrc", "order"]
+    },
+    "AlbumPhoto": {
+      "title": "AlbumPhoto",
+      "description": "Individual photo belonging to a gallery album",
+      "type": "object",
+      "properties": {
+        "albumId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "src": { "type": "string", "maxLength": 600000 },
+        "alt": { "$ref": "#/entities/LocalizedText" },
+        "caption": { "$ref": "#/entities/LocalizedText" },
+        "media": { "$ref": "#/entities/MediaAssetMeta" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["albumId", "src", "alt", "caption", "order"]
+    },
+    "StaffMemberRecord": {
+      "title": "StaffMemberRecord",
+      "description": "Teaching or non-academic staff member",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["teaching", "non-academic"] },
+        "name": { "type": "string", "maxLength": 200 },
+        "role": { "$ref": "#/entities/LocalizedText" },
+        "qualifications": { "type": "string", "maxLength": 300 },
+        "order": { "type": "number" }
+      },
+      "required": ["category", "name", "qualifications", "order"]
+    },
+    "DeputyPrincipalRecord": {
+      "title": "DeputyPrincipalRecord",
+      "description": "Deputy or assistant principal entry",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "role": { "$ref": "#/entities/LocalizedText" },
+        "order": { "type": "number" }
+      },
+      "required": ["name", "role", "order"]
+    },
+    "PastPrincipalRecord": {
+      "title": "PastPrincipalRecord",
+      "description": "Past principal historical record",
+      "type": "object",
+      "properties": {
+        "period": { "$ref": "#/entities/LocalizedText" },
+        "name": { "$ref": "#/entities/LocalizedText" },
+        "order": { "type": "number" }
+      },
+      "required": ["period", "name", "order"]
+    },
+    "HistoryMilestoneRecord": {
+      "title": "HistoryMilestoneRecord",
+      "description": "Historical timeline milestone entry",
+      "type": "object",
+      "properties": {
+        "year": { "type": "string", "maxLength": 40 },
+        "description": { "$ref": "#/entities/LocalizedText" },
+        "order": { "type": "number" }
+      },
+      "required": ["year", "description", "order"]
+    },
+    "PrefectRecord": {
+      "title": "PrefectRecord",
+      "description": "Student prefect council entry",
+      "type": "object",
+      "properties": {
+        "role": { "$ref": "#/entities/LocalizedText" },
+        "name": { "type": "string", "maxLength": 200 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" }
+      },
+      "required": ["role", "name", "grade", "order"]
+    },
+    "ClubRecord": {
+      "title": "ClubRecord",
+      "description": "School club, guild, or society",
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/entities/LocalizedText" },
+        "teacherInCharge": { "$ref": "#/entities/LocalizedText" },
+        "coverSrc": { "type": "string", "maxLength": 600000 },
+        "coverMedia": { "$ref": "#/entities/MediaAssetMeta" },
+        "members": { "type": "array", "description": "Up to 30 LocalizedText member rows" },
+        "order": { "type": "number" }
+      },
+      "required": ["name", "teacherInCharge", "members", "order"]
+    },
+    "ParliamentRecord": {
+      "title": "ParliamentRecord",
+      "description": "Student parliament executive entry",
+      "type": "object",
+      "properties": {
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "order": { "type": "number" }
+      },
+      "required": ["title", "order"]
+    },
+    "SportsAchievementRecord": {
+      "title": "SportsAchievementRecord",
+      "description": "Student athletics and sports achievement",
+      "type": "object",
+      "properties": {
+        "ageGroup": { "$ref": "#/entities/LocalizedText" },
+        "studentName": { "$ref": "#/entities/LocalizedText" },
+        "event": { "$ref": "#/entities/LocalizedText" },
+        "place": { "$ref": "#/entities/LocalizedText" },
+        "order": { "type": "number" }
+      },
+      "required": ["ageGroup", "studentName", "event", "place", "order"]
+    },
+    "AuthorizedTeacher": {
+      "title": "AuthorizedTeacher",
+      "description": "Authorized teacher email allowlist entry for CMS access (ID is lowercase email)",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 200 },
+        "addedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/siteSettings/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global site identity, hero, contact, principal profile, editorial sections, navigation labels, statistics, and section headings across documents 'main', 'contact', 'principal', 'editorial', 'navigation', 'statistics', and 'sections'"
+    },
+    "/pageBanners/{bannerId}": {
+      "schema": { "$ref": "#/entities/PageBanner" },
+      "description": "Hero banner photograph, title, and description for each subpage"
+    },
+    "/slides/{slideId}": {
+      "schema": { "$ref": "#/entities/SlidePhoto" },
+      "description": "Homepage slideshow photo documents"
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeItem" },
+      "description": "Published school notices and circulars"
+    },
+    "/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/GalleryAlbum" },
+      "description": "Photo gallery event albums"
+    },
+    "/albumPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/AlbumPhoto" },
+      "description": "Individual photos linked to a gallery album"
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMemberRecord" },
+      "description": "Teaching faculty and non-academic staff directory"
+    },
+    "/deputyPrincipals/{docId}": {
+      "schema": { "$ref": "#/entities/DeputyPrincipalRecord" },
+      "description": "Deputy and assistant principals"
+    },
+    "/pastPrincipals/{docId}": {
+      "schema": { "$ref": "#/entities/PastPrincipalRecord" },
+      "description": "Historical registry of past principals"
+    },
+    "/historyMilestones/{docId}": {
+      "schema": { "$ref": "#/entities/HistoryMilestoneRecord" },
+      "description": "Historical timeline milestones on the About page"
+    },
+    "/prefects/{docId}": {
+      "schema": { "$ref": "#/entities/PrefectRecord" },
+      "description": "Student prefect council entries"
+    },
+    "/clubs/{docId}": {
+      "schema": { "$ref": "#/entities/ClubRecord" },
+      "description": "Co-curricular clubs, societies, and guilds"
+    },
+    "/parliament/{docId}": {
+      "schema": { "$ref": "#/entities/ParliamentRecord" },
+      "description": "Student parliament executive board entries"
+    },
+    "/sports/{docId}": {
+      "schema": { "$ref": "#/entities/SportsAchievementRecord" },
+      "description": "Student sports and athletics achievements"
+    },
+    "/authorizedTeachers/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedTeacher" },
+      "description": "Private CMS teacher access allowlist keyed by lowercase email"
+    },
+    "/mediaAssets/{assetDocId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Private CMS Cloudinary & legacy media asset catalog storing URLs, publicIds, assetIds, captions, and dimensions"
+    }
+  }
+}
