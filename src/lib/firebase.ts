@@ -23,11 +23,7 @@ function isPlaceholderConfigValue(value: unknown): boolean {
   if (typeof value !== 'string') return true;
   const trimmed = value.trim();
   if (!trimmed) return true;
-  return (
-    /^YOUR_/i.test(trimmed) ||
-    /^your[-_]/i.test(trimmed) ||
-    trimmed === 'remixed-project-id'
-  );
+  return /^YOUR_/i.test(trimmed) || /^your[-_]/i.test(trimmed);
 }
 
 export const isFirebaseConfigured = Boolean(

@@ -1,10 +1,6 @@
 /// <reference types="vite/client" />
-/// <reference types="google.maps" />
-
-declare const __GOOGLE_MAPS_API_KEY__: string;
 
 interface ImportMetaEnv {
-  readonly VITE_GOOGLE_MAPS_API_KEY?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
   readonly VITE_FIREBASE_PROJECT_ID?: string;

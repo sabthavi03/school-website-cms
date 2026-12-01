@@ -1,8 +1,5 @@
 {
   "name": "Kondavil Hindu College | கோண்டாவில் இந்துக் கல்லூரி",
   "description": "Official portal for Kondavil Hindu College (Est. 1878), Jaffna, Sri Lanka. Explore college history, administration, student leadership, extra-curricular life, photo gallery, and official notices.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "requestFramePermissions": []
 }

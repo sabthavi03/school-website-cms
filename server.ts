@@ -44,7 +44,7 @@ function loadFirebaseConfig(): FirebaseAppletConfig {
 function isPlaceholderValue(value: string | undefined): boolean {
   if (!value) return true;
   const trimmed = value.trim();
-  return !trimmed || /^YOUR_/i.test(trimmed) || /^your[-_]/i.test(trimmed) || trimmed === 'remixed-project-id';
+  return !trimmed || /^YOUR_/i.test(trimmed) || /^your[-_]/i.test(trimmed);
 }
 
 const firebaseConfig = loadFirebaseConfig();

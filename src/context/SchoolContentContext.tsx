@@ -1706,9 +1706,6 @@ export function SchoolContentProvider({ children }: { children: ReactNode }) {
     const targetSettings = overrideSettings || DEFAULT_SITE_SETTINGS;
     for (const docId of orderedPartitionKeys) {
       const payload = serializeSiteSettingsPartition(docId, targetSettings, email);
-      if (docId === 'statistics') {
-        console.log('STATS PAYLOAD', JSON.stringify(payload));
-      }
       try {
         await setDoc(doc(db, 'siteSettings', docId), payload);
       } catch (err) {
@@ -2057,9 +2054,6 @@ export function SchoolContentProvider({ children }: { children: ReactNode }) {
       for (const docId of targetKeys) {
         const path = `siteSettings/${docId}`;
         const payload = serializeSiteSettingsPartition(docId, next, email);
-        if (docId === 'statistics') {
-          console.log('STATS PAYLOAD', JSON.stringify(payload));
-        }
         try {
           await setDoc(doc(db, 'siteSettings', docId), payload);
           existingSiteSettingsRef.current.add(docId);

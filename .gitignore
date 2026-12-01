@@ -9,6 +9,5 @@ coverage/
 .dev.vars
 *service-account*.json
 *serviceAccount*.json
-service-account*.json
 *.pem
 *.key
